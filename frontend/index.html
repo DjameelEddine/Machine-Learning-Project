@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>House Price Prediction</title>
+</head>
+<body>
+    <h1>House Price Prediction</h1>
+    <p>Welcome to the House Price Prediction App</p>
+    <p>Enter the features of the house you want to predict the price for:</p>
+    <!-- Features: longitude, latitude, housing_median_age, total_rooms, total_bedrooms, population, households, median_income, median_house_value(target), ocean_proximity(select input dropdown: 'NEAR OCEAN', 'INLAND',
+       'ISLAND', 'NEAR BAY) -->
+    <form id="predictionForm" onsubmit="event.preventDefault(); predictPrice();">
+        <label for="latitude">Latitude:</label>
+        <input type="number" step="any" id="latitude" name="latitude" required><br><br>
+
+        <label for="longitude">Longitude:</label>
+        <input type="number" step="any" id="longitude" name="longitude" required><br><br>
+        <label for="population">Population:</label>
+        <input type="number" step="any" id="population" name="population" required><br><br>
+
+        <label for="households">Households:</label>
+        <input type="number" step="any" id="households" name="households" required><br><br>
+
+        <label for="median-income">Median Income:</label>
+        <input type="number" step="any" id="median-income" name="median-income" required><br><br>
+
+        <label for="ocean-proximity">Ocean Proximity:</label>
+        <select id="ocean-proximity" name="ocean-proximity" required>
+            <option value="">Select an option</option>
+            <option value="<1H OCEAN">&lt;1H OCEAN</option>
+            <option value="NEAR OCEAN">NEAR OCEAN</option>
+            <option value="INLAND">INLAND</option>
+            <option value="ISLAND">ISLAND</option>
+            <option value="NEAR BAY">NEAR BAY</option>
+        </select><br><br>
+
+        <label for="housing-median-age">Housing Median Age:</label>
+        <input type="number" step="any" id="housing-median-age" name="housing-median-age" required><br><br>
+        <label for="total-bedrooms">Total Bedrooms:</label>
+        <input type="number" step="any" id="total-bedrooms" name="total-bedrooms" required><br><br>
+
+        <label for="total-rooms">Total Rooms:</label>
+        <input type="number" step="any" id="total-rooms" name="total-rooms" required><br><br>
+
+        <button type="submit">Predict Price</button>
+    </form>
+
+    <div id="result"></div>
+</body>
+<script>
+    const latitude = document.getElementById('latitude');
+    const longitude = document.getElementById('longitude');
+    const totalBedrooms = document.getElementById('total-bedrooms');
+    const totalRooms = document.getElementById('total-rooms');
+    const housingMedianAge = document.getElementById('housing-median-age');
+    const population = document.getElementById('population');
+    const households = document.getElementById('households');
+    const medianIncome = document.getElementById('median-income');
+    const oceanProximity = document.getElementById('ocean-proximity');
+
+    // Load and parse the dataset once.
+    const housingRows = fetch('http://localhost:8000/housing.csv')
+      .then(response => response.text())
+      .then(text => text.trim().split('\n').slice(1).map(line => {
+        const c = line.split(',');
+        return {
+          longitude: +c[0],
+          latitude: +c[1],
+          housingMedianAge: +c[2],
+          totalRooms: +c[3],
+          totalBedrooms: +c[4],
+          population: +c[5],
+          households: +c[6],
+          medianIncome: +c[7],
+          oceanProximity: c[9].trim()
+        };
+      }));
+
+    let latestUpdate = 0;
+
+    function updateData() {
+      const lat = latitude.valueAsNumber;
+      const lon = longitude.valueAsNumber;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+      const update = ++latestUpdate;
+      housingRows.then(rows => {
+        if (update !== latestUpdate) return; // ignore outdated results
+
+        let closest = null;
+        let closestDistance = Infinity;
+        for (const row of rows) {
+          const dLat = row.latitude - lat;
+          const dLon = (row.longitude - lon) * Math.cos(lat * Math.PI / 180);
+          const distance = dLat * dLat + dLon * dLon;
+          if (distance < closestDistance) {
+            closestDistance = distance;
+            closest = row;
+          }
+        }
+
+        if (!closest) return;
+        housingMedianAge.value = closest.housingMedianAge;
+        totalRooms.value = closest.totalRooms;
+        totalBedrooms.value = closest.totalBedrooms;
+        population.value = closest.population;
+        households.value = closest.households;
+        medianIncome.value = closest.medianIncome;
+        oceanProximity.value = closest.oceanProximity;
+      });
+    }
+
+    latitude.addEventListener('input', updateData);
+    longitude.addEventListener('input', updateData);
+
+    function predictPrice() {
+        const data = {
+            latitude: parseFloat(latitude.value),
+            longitude: parseFloat(longitude.value),
+            total_bedrooms: parseFloat(totalBedrooms.value),
+            total_rooms: parseFloat(totalRooms.value),
+            housing_median_age: parseFloat(housingMedianAge.value),
+            population: parseFloat(population.value),
+            households: parseFloat(households.value),
+            median_income: parseFloat(medianIncome.value),
+            ocean_proximity: oceanProximity.value
+        };
+
+        fetch('http://localhost:8000/predict', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(result => {
+            document.getElementById('result').innerText = `Predicted Price: $${result.predicted_price.toFixed(2)}`;
+        })
+        .catch(error => {
+            console.error('Error predicting price:', error);
+        });
+    }
+</script>
+</html>
